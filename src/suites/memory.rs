@@ -83,7 +83,10 @@ impl Memory {
                 }
             }
         }
-        let _ = file.parent().map(std::fs::create_dir_all);
+        if let Some(folder) = file.parent().filter(|folder| !folder.exists()) {
+            // Nothing for the game's repository.
+            let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(folder.join(".gitignore"), "*\n"));
+        }
         // Several runs share the file and only add to it. When it has grown large, what nobody needs any more goes.
         if text.len() > 50_000_000 {
             let new = file.with_extension(format!("{}.new", std::process::id()));
