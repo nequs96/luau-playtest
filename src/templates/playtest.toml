@@ -1,0 +1,22 @@
+# What `playtest` has to know about this game. Folders are seen from this file.
+
+[modules]
+# alias = folder: src/shared/Prices.luau is require("@shared/Prices") and the module `shared/Prices` on the command line.
+shared = "src/shared"
+# The simulated player and other programs of yours.
+sim = "playtest"
+
+# Only for games that write require(game:GetService("ReplicatedStorage").Shared.Prices):
+# [tree]
+# "ReplicatedStorage.Shared" = "shared"
+
+[run]
+# true = one engine for all runs of a thread. Faster; only when no module keeps something from one run to the next.
+reuse = false
+
+[test]
+folders = ["tests"]
+
+[check]
+# name = "command": `playtest check --write` keeps what it prints in golden/, `playtest check` compares.
+# player = "run sim/player --seeds 1-16"

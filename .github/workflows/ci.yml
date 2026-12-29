@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: The example game
+        shell: bash
+        run: |
+          playtest=./target/release/playtest
+          $playtest --dir examples/tower-defense test
+          $playtest --dir examples/tower-defense check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playtest-${{ matrix.os }}
+          path: |
+            target/release/playtest
+            target/release/playtest.exe

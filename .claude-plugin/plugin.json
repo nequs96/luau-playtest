@@ -1,0 +1,8 @@
+{
+  "name": "luau-playtest",
+  "description": "Balance and pacing of Roblox / Luau games by simulated runs on their real rules",
+  "version": "0.1.0",
+  "author": { "name": "nequs96" },
+  "repository": "https://github.com/nequs96/luau-playtest",
+  "license": "MIT"
+}

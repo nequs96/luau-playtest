@@ -1,0 +1,3 @@
+# Luau's C++ code checks itself at every step unless NDEBUG is set: a tenth slower. Cargo reads this file only from inside this folder.
+[env]
+LUAU_CXXFLAGS = "-DNDEBUG"

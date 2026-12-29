@@ -1,0 +1,10 @@
+[modules]
+shared = "src/shared"
+sim = "playtest"
+
+[test]
+folders = ["tests"]
+
+[check]
+player = "run sim/player --seeds 1-24"
+cheaper_cannon = "compare sim/player --seeds 1-24 --set shared/TowerConfig.cannon.price=old*0.7"

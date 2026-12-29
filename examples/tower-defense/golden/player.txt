@@ -1,0 +1,24 @@
+beginner, 24 runs
+                              lowest       p10    median       p90   highest    runs
+  won                              0         0         1         1         1      24
+  wave                             3         3        10        10        10      24
+  minutes                       2.23      2.40      9.86      10.7      11.0      24
+  lives                            0         0      7.50        20        20      24
+  towers                           2         2        10        10        10      24
+  cash_left                      156     182.4      1077      1284      1287      24
+average, 24 runs
+                              lowest       p10    median       p90   highest    runs
+  won                              0         0         1         1         1      24
+  wave                            10        10        10        10        10      24
+  minutes                       7.82      8.14      8.49      8.97      9.14      24
+  lives                            0         0        20        20        20      24
+  towers                          10        10        10        10        10      24
+  cash_left                      667     711.6      1067      1201      1217      24
+expert, 24 runs
+                              lowest       p10    median       p90   highest    runs
+  won                              1         1         1         1         1      24
+  wave                            10        10        10        10        10      24
+  minutes                       6.99      7.05      7.21      7.34      7.36      24
+  lives                           19      19.3        20        20        20      24
+  towers                          10        10        10        10        10      24
+  cash_left                     1047      1097      1107      1107      1147      24

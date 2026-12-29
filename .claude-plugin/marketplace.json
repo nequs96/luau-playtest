@@ -1,0 +1,5 @@
+{
+  "name": "luau-playtest",
+  "owner": { "name": "nequs96" },
+  "plugins": [{ "name": "luau-playtest", "source": "./", "description": "Balance and pacing of Roblox / Luau games by simulated runs on their real rules" }]
+}
