@@ -167,7 +167,7 @@ fn load_file(lua: &Lua, host: &Rc<Host>, file: &Path) -> mlua::Result<Function> 
     let shown = file.strip_prefix(&host.root).unwrap_or(file);
     let function = lua.load(code.as_slice()).set_name(format!("@{}", shown.display())).set_mode(ChunkMode::Binary).set_environment(env).into_function()?;
     if host.jit {
-        crate::settle_vectors(lua, &function, &String::from_utf8_lossy(&source))?;
+        crate::settle(lua, &function, &String::from_utf8_lossy(&source))?;
     }
     Ok(function)
 }
@@ -281,7 +281,7 @@ fn zune(lua: &Lua, host: &Rc<Host>, testing: Table) -> mlua::Result<Table> {
                 let chunk = lua.load(code).set_name(format!("@{name}")).set_mode(ChunkMode::Binary);
                 let function = if let Some(env) = env { chunk.set_environment(env) } else { chunk }.into_function()?;
                 if jit {
-                    crate::settle_vectors(lua, &function, &cache.text(key))?;
+                    crate::settle(lua, &function, &cache.text(key))?;
                 }
                 Ok(function)
             };

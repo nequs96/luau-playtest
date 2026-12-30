@@ -69,7 +69,7 @@ fn require_by_instance_and_a_folder_with_init() {
 
 #[test]
 fn machine_code_does_not_change_a_number() {
-    // Machine code comes to a function while it runs. Whatever comes out must be the same before and after, for vectors as well.
+    // Machine code comes to a function while it runs. Whatever comes out must be the same before and after, for vectors and the rest of fractions as well.
     let mut sources = Sources::default();
     sources.add(
         "sim/player",
@@ -77,7 +77,7 @@ fn machine_code_does_not_change_a_number() {
         local function work(i: number): number
             local a, b = vector.create(i % 97 - 40.3, i % 89 * 1.7, i % 83 / 3), vector.create(i % 7 + 0.1, i % 11 - 5.5, i % 13 * 0.7)
             local n = vector.normalize(vector.cross(a, b) + vector.create(0.1, 0.2, 0.3))
-            return vector.magnitude(a) + vector.dot(n, b) + math.sin(i) * a.x + (i % 17) ^ 1.5
+            return vector.magnitude(a) + vector.dot(n, b) + math.sin(i) * a.x + (i % 17) ^ 1.5 + (i * 1234.567) % 0.7
         end
         return { run = function()
             local first, changed = {}, 0
@@ -95,4 +95,22 @@ fn machine_code_does_not_change_a_number() {
     );
     let rows = play(&[Arc::new(sources)], "sim/player", &["player".into()], &[1, 2], 1, false).unwrap();
     assert!(rows.iter().all(|r| r.values == [("changed".to_string(), 0.0)]), "{rows:?}");
+}
+
+#[test]
+fn the_rest_of_a_division_alone_is_enough() {
+    let mut sources = Sources::default();
+    sources.add(
+        "sim/player",
+        "local function work(i: number): number return (i * 1234.567)%0.7 end
+        return { run = function()
+            local first, changed = {}, 0
+            for i = 1, 500 do first[i] = work(i) end
+            for _ = 1, 5000 do for i = 1, 500 do changed += if work(i) == first[i] then 0 else 1 end end
+            return { changed = changed }
+        end }"
+            .into(),
+    );
+    let rows = play(&[Arc::new(sources)], "sim/player", &["player".into()], &[1], 1, false).unwrap();
+    assert_eq!(rows[0].values, [("changed".to_string(), 0.0)]);
 }

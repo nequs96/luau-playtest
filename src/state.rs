@@ -144,19 +144,28 @@ impl Sim {
             None => lua.load(module.source.as_bytes()),
         };
         let function = chunk.set_name(format!("={name}")).set_environment(env).into_function()?;
-        settle_vectors(lua, &function, &module.source)?;
+        settle(lua, &function, &module.source)?;
         Ok(function)
     }
 }
 
-/// Luau's machine code rounds `vector.dot`, `cross`, `magnitude` and `normalize` otherwise than its interpreter does. A module that uses vectors therefore gets machine
-/// code as a whole before it first runs: else its numbers would depend on when `hot_functions` came by. Plain numbers are the same either way.
-pub fn settle_vectors(lua: &Lua, module: &Function, source: &str) -> mlua::Result<()> {
-    if source.contains("vector.") {
+/// Luau's machine code rounds `a % b` (of fractions, or beyond 2^53) and `vector.dot`, `cross`, `magnitude`, `normalize` otherwise than its interpreter does. A
+/// module with one of them therefore gets machine code as a whole before it first runs: else its numbers would depend on when `hot_functions` came by. All other
+/// arithmetic is the same either way.
+pub fn settle(lua: &Lua, module: &Function, source: &str) -> mlua::Result<()> {
+    if source.contains("vector.") || has_modulo(source) {
         // Safety: the function is the only thing on the stack, and the call leaves it there.
         unsafe { lua.exec_raw::<()>(module, |state| ffi::luau_codegen_compile(state, -1))? };
     }
     Ok(())
+}
+
+/// Whether a `%` stands between two values. One in a text ("10%d") may count as well: that costs a little time and nothing else.
+fn has_modulo(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    let value = |b: &u8| b.is_ascii_alphanumeric() || b"_)]}(#-.=".contains(b);
+    let near = |mut side: Box<dyn Iterator<Item = &u8> + '_>| side.find(|b| !b.is_ascii_whitespace()).is_some_and(value);
+    (0..bytes.len()).any(|i| bytes[i] == b'%' && near(Box::new(bytes[..i].iter().rev())) && near(Box::new(bytes[i + 1..].iter())))
 }
 
 /// Machine code only for the functions that are seen running twice: to make it for all modules takes as long as three runs save with it, and no list
