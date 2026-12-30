@@ -2,6 +2,7 @@
 //! plays whole runs on them, many side by side.
 pub mod check;
 mod commit;
+mod rounding;
 pub mod runs;
 pub mod settings;
 pub mod sources;

@@ -1,5 +1,5 @@
 //! One Luau engine with the modules of `Sources` in it. Not shared between threads: every thread makes its own.
-use crate::{Sources, compiler, resolve};
+use crate::{Sources, compiler, resolve, rounding};
 use mlua::chunk::ChunkMode;
 use mlua::state::{GcIncParams, GcMode};
 use mlua::{Function, Lua, Table, Value, Variadic, VmState, ffi};
@@ -144,7 +144,9 @@ impl Sim {
             None => lua.load(module.source.as_bytes()),
         };
         let function = chunk.set_name(format!("={name}")).set_environment(env).into_function()?;
-        settle(lua, &function, &module.source)?;
+        if module.rounds() {
+            machine_code(lua, &function)?;
+        }
         Ok(function)
     }
 }
@@ -153,19 +155,13 @@ impl Sim {
 /// module with one of them therefore gets machine code as a whole before it first runs: else its numbers would depend on when `hot_functions` came by. All other
 /// arithmetic is the same either way.
 pub fn settle(lua: &Lua, module: &Function, source: &str) -> mlua::Result<()> {
-    if source.contains("vector.") || has_modulo(source) {
-        // Safety: the function is the only thing on the stack, and the call leaves it there.
-        unsafe { lua.exec_raw::<()>(module, |state| ffi::luau_codegen_compile(state, -1))? };
-    }
-    Ok(())
+    if rounding::differs(source) { machine_code(lua, module) } else { Ok(()) }
 }
 
-/// Whether a `%` stands between two values. One in a text ("10%d") may count as well: that costs a little time and nothing else.
-fn has_modulo(source: &str) -> bool {
-    let bytes = source.as_bytes();
-    let value = |b: &u8| b.is_ascii_alphanumeric() || b"_)]}(#-.=".contains(b);
-    let near = |mut side: Box<dyn Iterator<Item = &u8> + '_>| side.find(|b| !b.is_ascii_whitespace()).is_some_and(value);
-    (0..bytes.len()).any(|i| bytes[i] == b'%' && near(Box::new(bytes[..i].iter().rev())) && near(Box::new(bytes[i + 1..].iter())))
+/// For `function` and all functions in it.
+fn machine_code(lua: &Lua, function: &Function) -> mlua::Result<()> {
+    // Safety: the function is the only thing on the stack, and the call leaves it there.
+    unsafe { lua.exec_raw(function, |state| ffi::luau_codegen_compile(state, -1)) }
 }
 
 /// Machine code only for the functions that are seen running twice: to make it for all modules takes as long as three runs save with it, and no list
@@ -185,8 +181,7 @@ pub fn hot_functions(lua: &Lua) -> JoinHandle<()> {
             let times = seen.entry(name).or_insert(0);
             *times += 1;
             if *times == 2 {
-                // Safety: the function is the only thing on the stack, and the call leaves it there.
-                unsafe { lua.exec_raw::<()>(function, |state| ffi::luau_codegen_compile(state, -1))? };
+                machine_code(lua, &function)?;
             }
         }
         Ok(VmState::Continue)

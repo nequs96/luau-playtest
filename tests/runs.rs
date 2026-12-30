@@ -97,16 +97,39 @@ fn machine_code_does_not_change_a_number() {
     assert!(rows.iter().all(|r| r.values == [("changed".to_string(), 0.0)]), "{rows:?}");
 }
 
+/// Such a module may change from the interpreter to machine code while it runs (src/rounding.rs): numbers of every size and sign.
+/// `work` is a field, here and below: a short local function would be built into its caller, which is only called once and so never changes over.
+#[test]
+fn the_rest_after_a_power_of_two_is_the_same_either_way() {
+    let mut sources = Sources::default();
+    sources.add(
+        "sim/player",
+        "local M = {} function M.work(x: number): number return x % 1 + (x % 2) * 3 + (x % 8) * 5 + (x % 65536) * 7 + (x % 4294967296) * 11 end
+        return { run = function()
+            local numbers, first, changed = {}, {}, 0
+            for i = 1, 1000 do numbers[i] = (i * 1234.567 + 1 / i) * 2 ^ (i // 2 % 128 - 64) * (if i % 2 == 0 then 1 else -1) end
+            for i, x in numbers do first[i] = M.work(x) end
+            for _ = 1, 5000 do for i, x in numbers do changed += if M.work(x) == first[i] then 0 else 1 end end
+            return { changed = changed, sum = first[1] + first[500] + first[1000] }
+        end }"
+            .into(),
+    );
+    assert!(!sources.modules["sim/player"].rounds());
+    let rows = play(&[Arc::new(sources)], "sim/player", &["player".into()], &[1], 1, false).unwrap();
+    assert_eq!(rows[0].values[0], ("changed".to_string(), 0.0));
+    assert!(rows[0].values[1].1 != 0.0);
+}
+
 #[test]
 fn the_rest_of_a_division_alone_is_enough() {
     let mut sources = Sources::default();
     sources.add(
         "sim/player",
-        "local function work(i: number): number return (i * 1234.567)%0.7 end
+        "local M = {} function M.work(i: number): number return (i * 1234.567)%0.7 end
         return { run = function()
             local first, changed = {}, 0
-            for i = 1, 500 do first[i] = work(i) end
-            for _ = 1, 5000 do for i = 1, 500 do changed += if work(i) == first[i] then 0 else 1 end end
+            for i = 1, 500 do first[i] = M.work(i) end
+            for _ = 1, 5000 do for i = 1, 500 do changed += if M.work(i) == first[i] then 0 else 1 end end
             return { changed = changed }
         end }"
             .into(),

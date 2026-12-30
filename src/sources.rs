@@ -1,5 +1,5 @@
 //! The modules of a game by name ("shared/Prices"), read from its files or from a git commit, compiled once and shared by all threads.
-use crate::{Result, Settings, commit};
+use crate::{Result, Settings, commit, rounding};
 use mlua::chunk::Compiler;
 use std::collections::HashMap;
 use std::path::Path;
@@ -9,12 +9,18 @@ use std::sync::{Arc, OnceLock};
 pub struct Module {
     pub source: String,
     bytecode: OnceLock<Option<Vec<u8>>>,
+    rounds: OnceLock<bool>,
 }
 
 impl Module {
     /// None when the text does not compile: loading the text itself then gives the error, and only to a run that needs this module.
     pub fn bytecode(&self) -> Option<&[u8]> {
         self.bytecode.get_or_init(|| compiler().compile(&self.source).ok()).as_deref()
+    }
+
+    /// Whether it needs machine code from the start, see `settle`.
+    pub fn rounds(&self) -> bool {
+        *self.rounds.get_or_init(|| rounding::differs(&self.source))
     }
 }
 
@@ -71,7 +77,7 @@ impl Sources {
     /// Puts a module in, in the place of one with the same name. A folder's `init` is known by the name of the folder.
     pub fn add(&mut self, name: &str, source: String) {
         let name = name.strip_suffix("/init").unwrap_or(name);
-        self.modules.insert(name.into(), Arc::new(Module { source, bytecode: OnceLock::new() }));
+        self.modules.insert(name.into(), Arc::new(Module { source, bytecode: OnceLock::new(), rounds: OnceLock::new() }));
     }
 
     /// Changes one number of a module that returns a table: `shared/TowerConfig.archer.price=120`. The value is a Luau expression in which `old` is the value
