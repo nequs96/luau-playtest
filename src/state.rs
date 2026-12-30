@@ -143,8 +143,20 @@ impl Sim {
             Some(code) => lua.load(code).set_mode(ChunkMode::Binary),
             None => lua.load(module.source.as_bytes()),
         };
-        chunk.set_name(format!("={name}")).set_environment(env).into_function()
+        let function = chunk.set_name(format!("={name}")).set_environment(env).into_function()?;
+        settle_vectors(lua, &function, &module.source)?;
+        Ok(function)
     }
+}
+
+/// Luau's machine code rounds `vector.dot`, `cross`, `magnitude` and `normalize` otherwise than its interpreter does. A module that uses vectors therefore gets machine
+/// code as a whole before it first runs: else its numbers would depend on when `hot_functions` came by. Plain numbers are the same either way.
+pub fn settle_vectors(lua: &Lua, module: &Function, source: &str) -> mlua::Result<()> {
+    if source.contains("vector.") {
+        // Safety: the function is the only thing on the stack, and the call leaves it there.
+        unsafe { lua.exec_raw::<()>(module, |state| ffi::luau_codegen_compile(state, -1))? };
+    }
+    Ok(())
 }
 
 /// Machine code only for the functions that are seen running twice: to make it for all modules takes as long as three runs save with it, and no list

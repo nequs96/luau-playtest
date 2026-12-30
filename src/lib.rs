@@ -12,6 +12,6 @@ pub mod suites;
 pub use commit::read as read_commit;
 pub use settings::Settings;
 pub use sources::{Sources, compiler, resolve};
-pub use state::{Sim, hot_functions};
+pub use state::{Sim, hot_functions, settle_vectors};
 
 pub type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;

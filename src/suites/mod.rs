@@ -32,6 +32,10 @@ impl Cache {
         Ok((key, self.code(&(key, Vec::new()))?))
     }
 
+    fn text(&self, key: u64) -> String {
+        self.texts.lock().unwrap().get(&key).map_or(String::new(), |text| String::from_utf8_lossy(text).into_owned())
+    }
+
     /// The code of a text that `compile` has seen, for an environment with these globals of its own.
     ///
     /// Luau takes `math.floor` and the like as constants when it loads a module, and calls them the short way, only if its environment is marked as safe.
@@ -93,6 +97,7 @@ pub struct Report {
 
 struct Host {
     root: PathBuf,
+    jit: bool,
     aliases: Vec<(String, PathBuf)>,
     cache: Arc<Cache>,
     loaded: Table,
@@ -160,7 +165,11 @@ fn load_file(lua: &Lua, host: &Rc<Host>, file: &Path) -> mlua::Result<Function> 
     env.raw_set("require", require)?;
     env.set_safeenv(true);
     let shown = file.strip_prefix(&host.root).unwrap_or(file);
-    lua.load(code.as_slice()).set_name(format!("@{}", shown.display())).set_mode(ChunkMode::Binary).set_environment(env).into_function()
+    let function = lua.load(code.as_slice()).set_name(format!("@{}", shown.display())).set_mode(ChunkMode::Binary).set_environment(env).into_function()?;
+    if host.jit {
+        crate::settle_vectors(lua, &function, &String::from_utf8_lossy(&source))?;
+    }
+    Ok(function)
 }
 
 fn json_to_lua(lua: &Lua, value: &serde_json::Value) -> mlua::Result<Value> {
@@ -256,7 +265,7 @@ fn zune(lua: &Lua, host: &Rc<Host>, testing: Table) -> mlua::Result<Table> {
     let luau = lua.create_table()?;
     let cache = host.cache.clone();
     luau.raw_set("compile", lua.create_function(move |lua, source: LuaString| lua.create_string(cache.compile(&source.as_bytes())?.0.to_le_bytes()))?)?;
-    let (cache, made) = (host.cache.clone(), RefCell::new(HashMap::<(Which, String), Function>::new()));
+    let (cache, jit, made) = (host.cache.clone(), host.jit, RefCell::new(HashMap::<(Which, String), Function>::new()));
     luau.raw_set(
         "load",
         lua.create_function(move |lua, (key, options): (LuaString, Option<Table>)| {
@@ -267,11 +276,15 @@ fn zune(lua: &Lua, host: &Rc<Host>, testing: Table) -> mlua::Result<Table> {
                 env = options.get::<Option<Table>>("env")?;
             }
             let name = name.unwrap_or("load".into());
+            let key = u64::from_le_bytes(key);
             let load = |code: &[u8], env: Option<Table>| {
                 let chunk = lua.load(code).set_name(format!("@{name}")).set_mode(ChunkMode::Binary);
-                if let Some(env) = env { chunk.set_environment(env) } else { chunk }.into_function()
+                let function = if let Some(env) = env { chunk.set_environment(env) } else { chunk }.into_function()?;
+                if jit {
+                    crate::settle_vectors(lua, &function, &cache.text(key))?;
+                }
+                Ok(function)
             };
-            let key = u64::from_le_bytes(key);
             let Some((env, own)) = env.as_ref().map(|env| own_globals(lua, env)).transpose()?.flatten().and_then(|own| Some((env.clone()?, own))) else {
                 return load(&cache.code(&(key, Vec::new()))?, env);
             };
@@ -339,6 +352,7 @@ pub fn run(settings: &Settings, suite: &Path, cache: &Arc<Cache>, jit: bool, onl
     }
     let host = Rc::new(Host {
         root: root.clone(),
+        jit,
         aliases: settings.modules.iter().map(|(alias, folder)| (alias.clone(), root.join(folder))).collect(),
         cache: cache.clone(),
         loaded: lua.create_table()?,
